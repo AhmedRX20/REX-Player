@@ -167,6 +167,7 @@ enum class Panels {
   SubtitleDelay,
   AudioDelay,
   VideoFilters,
+  MediaInfo,
 }
 
 sealed class PlayerUpdates {
