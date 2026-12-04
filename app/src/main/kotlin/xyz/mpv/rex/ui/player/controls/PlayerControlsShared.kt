@@ -191,15 +191,18 @@ fun RenderPlayerButton(
               .clip(itemShape)
               .then(
                 if (interactive) {
-                  Modifier.clickable(
+                  Modifier.combinedClickable(
                     interactionSource = titleInteractionSource,
-                    indication = ripple(
-                      bounded = true,
-                    ),
-                    enabled = playlistModeEnabled,
+                    indication = ripple(bounded = true),
                     onClick = {
+                      if (playlistModeEnabled) {
+                        clickEvent()
+                        onOpenSheet(Sheets.Playlist)
+                      }
+                    },
+                    onLongClick = {
                       clickEvent()
-                      onOpenSheet(Sheets.Playlist)
+                      onOpenPanel(Panels.MediaInfo)
                     },
                   )
                 } else {
@@ -244,15 +247,18 @@ fun RenderPlayerButton(
               .clip(itemShape)
               .then(
                 if (interactive) {
-                  Modifier.clickable(
+                  Modifier.combinedClickable(
                     interactionSource = titleInteractionSource,
-                    indication = ripple(
-                      bounded = true,
-                    ),
-                    enabled = playlistModeEnabled,
+                    indication = ripple(bounded = true),
                     onClick = {
+                      if (playlistModeEnabled) {
+                        clickEvent()
+                        onOpenSheet(Sheets.Playlist)
+                      }
+                    },
+                    onLongClick = {
                       clickEvent()
-                      onOpenSheet(Sheets.Playlist)
+                      onOpenPanel(Panels.MediaInfo)
                     },
                   )
                 } else {
