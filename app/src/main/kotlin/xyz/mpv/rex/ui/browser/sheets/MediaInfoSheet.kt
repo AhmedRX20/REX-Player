@@ -42,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import xyz.mpv.rex.R
@@ -76,21 +77,81 @@ import xyz.mpv.rex.ui.controls.tonalIconButtonColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberMediaInfoState(uri)
 
-    var isLoading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var textContent by remember { mutableStateOf<String?>(null) }
-    var fullMediaInfoText by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 16.dp, bottom = 12.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        shape = CircleShape,
+                    )
+            )
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.media_info_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = state.fileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            MediaInfoActions(state)
+        }
+
+        MediaInfoBody(state, MaterialTheme.colorScheme.surfaceContainerHigh)
+    }
+}
+
+/** Loaded media info for one file, shared by the browser sheet and the in-player panel. */
+internal class MediaInfoState(
+    val fileName: String,
+    val isLoading: Boolean,
+    val error: String?,
+    val textContent: String?,
+    val fullMediaInfoText: String?,
+)
+
+@Composable
+internal fun rememberMediaInfoState(uri: Uri): MediaInfoState {
+    val context = LocalContext.current
+    var isLoading by remember(uri) { mutableStateOf(true) }
+    var error by remember(uri) { mutableStateOf<String?>(null) }
+    var textContent by remember(uri) { mutableStateOf<String?>(null) }
+    var fullMediaInfoText by remember(uri) { mutableStateOf<String?>(null) }
     val defaultFileName = stringResource(R.string.media_info_default_file_name)
     val unknownFileName = stringResource(R.string.media_info_unknown_file_name)
     val failedToLoadText = stringResource(R.string.media_info_failed_to_load)
     val unknownErrorText = stringResource(R.string.media_info_unknown_error)
-    val analyzingText = stringResource(R.string.media_info_analyzing)
     val initialName = uri.lastPathSegment?.substringAfterLast('/') ?: defaultFileName
-    var fileName by remember { mutableStateOf(initialName) }
+    var fileName by remember(uri) { mutableStateOf(initialName) }
 
     LaunchedEffect(uri) {
         withContext(Dispatchers.IO) {
@@ -132,144 +193,121 @@ fun MediaInfoSheet(uri: Uri, onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = {
+    return MediaInfoState(fileName, isLoading, error, textContent, fullMediaInfoText)
+}
+
+/** Copy and share buttons, shown once the info has loaded. */
+@Composable
+internal fun MediaInfoActions(state: MediaInfoState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fileName = state.fileName
+    val textContent = state.textContent
+    val isLoading = state.isLoading
+    val error = state.error
+
+    if (!isLoading && error == null && textContent != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilledTonalIconButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText(
+                        context.getString(R.string.media_info_clipboard_label, fileName),
+                        textContent,
+                    )
+                    clipboard.setPrimaryClip(clip)
+                    Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                },
+                shape = CircleShape,
+                colors = tonalIconButtonColors(TonalIconTone.Secondary),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy))
+            }
+            FilledTonalIconButton(
+                onClick = {
+                    scope.launch { shareMediaInfo(context, textContent, fileName) }
+                },
+                shape = CircleShape,
+                colors = tonalIconButtonColors(TonalIconTone.Secondary),
+            ) {
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.generic_share))
+            }
+        }
+    }
+}
+
+/** Loading, error and scrollable section cards. */
+@Composable
+internal fun MediaInfoBody(state: MediaInfoState, cardColor: Color) {
+    val isLoading = state.isLoading
+    val error = state.error
+    val fullMediaInfoText = state.fullMediaInfoText
+    val analyzingText = stringResource(R.string.media_info_analyzing)
+
+    when {
+        isLoading -> {
             Box(
                 modifier = Modifier
-                    .padding(top = 16.dp, bottom = 12.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                        shape = CircleShape,
-                    )
-            )
-        },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
+                    .fillMaxWidth()
+                    .height(240.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(R.string.media_info_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!isLoading && error == null && textContent != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText(
-                                context.getString(R.string.media_info_clipboard_label, fileName),
-                                textContent!!,
-                            )
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
-                        },
-                        shape = CircleShape,
-                        colors = tonalIconButtonColors(TonalIconTone.Secondary),
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy))
-                    }
-                    FilledTonalIconButton(
-                        onClick = {
-                            scope.launch { shareMediaInfo(context, textContent!!, fileName) }
-                        },
-                        shape = CircleShape,
-                        colors = tonalIconButtonColors(TonalIconTone.Secondary),
-                    ) {
-                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.generic_share))
-                    }
+                    CircularProgressIndicator(
+                        strokeWidth = 4.dp,
+                        strokeCap = StrokeCap.Round,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    Text(
+                        text = analyzingText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-
-        when {
-            isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp),
-                    contentAlignment = Alignment.Center,
+        error != null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            strokeWidth = 4.dp,
-                            strokeCap = StrokeCap.Round,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp),
-                        )
-                        Text(
-                            text = analyzingText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.media_info_error_prefix, error ?: ""),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(20.dp),
+                    )
                 }
             }
-            error != null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.media_info_error_prefix, error ?: ""),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(20.dp),
-                        )
-                    }
+        }
+        fullMediaInfoText != null -> {
+            val sections = remember(fullMediaInfoText) { parseMediaInfoSections(fullMediaInfoText!!) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                sections.forEach { section ->
+                    MediaInfoSectionCard(section, cardColor)
                 }
-            }
-            fullMediaInfoText != null -> {
-                val sections = remember(fullMediaInfoText) { parseMediaInfoSections(fullMediaInfoText!!) }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    sections.forEach { section ->
-                        MediaInfoSectionCard(section)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -311,7 +349,7 @@ private fun parseMediaInfoSections(text: String): List<InfoSection> {
 }
 
 @Composable
-private fun MediaInfoSectionCard(section: InfoSection) {
+private fun MediaInfoSectionCard(section: InfoSection, containerColor: Color) {
     val sectionIcon = when {
         section.name.startsWith("Video", ignoreCase = true) -> Icons.Outlined.Movie
         section.name.startsWith("Audio", ignoreCase = true) -> Icons.Outlined.Audiotrack
@@ -322,7 +360,7 @@ private fun MediaInfoSectionCard(section: InfoSection) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = containerColor,
         ),
         shape = MaterialTheme.shapes.extraLargeIncreased,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
