@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import xyz.mpv.rex.ui.player.Panels
 import xyz.mpv.rex.ui.player.controls.components.panels.AudioDelayPanel
+import xyz.mpv.rex.ui.player.controls.components.panels.MediaInfoPanel
 import xyz.mpv.rex.ui.player.controls.components.panels.SubtitleDelayPanel
 import xyz.mpv.rex.ui.player.controls.components.panels.SubtitleSettingsPanel
 import xyz.mpv.rex.ui.player.controls.components.panels.VideoSettingsPanel
@@ -31,6 +32,9 @@ fun PlayerPanels(
     }
     Panels.VideoFilters -> {
       VideoSettingsPanel(onDismissRequest, modifier)
+    }
+    Panels.MediaInfo -> {
+      MediaInfoPanel(onDismissRequest, modifier)
     }
   }
 }
